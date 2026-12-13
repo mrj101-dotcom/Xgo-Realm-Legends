@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Realm Legends — Mint &amp; Play (Testnet Demo)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #12101d; color: #f2f0fa; }
+  header { background: linear-gradient(90deg, #7b2ff7, #f107a3); padding: 20px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 6px 0 0; opacity: .9; font-size: 14px; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; }
+  .card { background: #1e1b31; border: 1px solid #3a3458; border-radius: 12px; padding: 16px; margin: 12px 0; }
+  .card h2 { margin: 0 0 8px; font-size: 17px; }
+  .warn { background: #3a2a00; border: 1px solid #8a6d00; }
+  label { display: block; font-size: 13px; margin: 10px 0 4px; color: #c9c3e8; }
+  input, select, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #4a4468; background: #12101d; color: #fff; font-size: 14px; }
+  button { background: #f107a3; color: #fff; border: 0; border-radius: 8px; padding: 11px 16px; font-size: 15px; cursor: pointer; margin: 6px 6px 0 0; }
+  button.secondary { background: #3a3458; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .item { background: #262244; border: 1px solid #3a3458; border-radius: 10px; padding: 12px; }
+  .item h3 { margin: 0 0 4px; font-size: 16px; }
+  .item .rarity { font-size: 12px; color: #ffb84d; }
+  .item p { margin: 6px 0; font-size: 13px; color: #c9c3e8; }
+  .balance { font-weight: bold; color: #7cf29c; }
+  #log { white-space: pre-wrap; font-size: 13px; background: #0d0b16; border-radius: 8px; padding: 12px; min-height: 60px; }
+  .muted { color: #9a93bd; font-size: 13px; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>Realm Legends — Mint &amp; Play</h1>
+  <p>Full working ERC-1155 NFT (testnet / local demo). Mint, buy, unpack and view balances.</p>
+</header>
+<main>
+  <div class="card warn">
+    <h2>Read this first</h2>
+    <p>This page talks to a <strong>deployed GameItems contract</strong>. It needs MetaMask and a contract address — paste the address from <code>out/deployment.json</code> (run <code>npx hardhat run scripts/deploy.js</code> first, or deploy on a testnet). No contract = no minting.</p>
+    <p><strong>Unaudited / educational only. Testnet before any real funds. No mainnet, no real sale.</strong> Prices shown are demo/testnet prices only. Crafting needs a voucher signed by the RNG signer (your game server) — you cannot craft from this page alone without one; paste a voucher JSON below if you have one.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. Connect</h2>
+    <label for="contractAddress">Contract address</label>
+    <input id="contractAddress" placeholder="0x..." autocomplete="off">
+    <label for="rpcChain">Chain (for display only — MetaMask decides the real network)</label>
+    <input id="rpcChain" value="Hardhat local (31337) or Sepolia testnet" readonly>
+    <button id="connectBtn">Connect MetaMask</button>
+    <button id="loadBtn" class="secondary">Load my balances</button>
+    <p id="account" class="muted">Not connected.</p>
+  </div>
+
+  <div class="card">
+    <h2>2. The 5 items</h2>
+    <div class="grid" id="items"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Unpack a Realm Crate</h2>
+    <p class="muted">Burns 1 Realm Crate (#3) and mints 2× Healing Potion + 1× Dragon Scale. Cooldown: 1 hour per user.</p>
+    <button id="unpackBtn">Unpack 1 Realm Crate</button>
+  </div>
+
+  <div class="card">
+    <h2>4. Craft (needs a signed voucher)</h2>
+    <p class="muted">Recipe 1: 2× Dragon Scale + 1× Phoenix Feather → 1× Ember Sword. On failure only 1× Dragon Scale is burned. Your game server (the RNG signer) must sign the voucher — paste it here as JSON, e.g. <code>{"player":"0x…","recipeId":1,"success":true,"nonce":1,"deadline":1234567890}</code> plus its signature.</p>
+    <label for="voucherJson">Voucher JSON</label>
+    <textarea id="voucherJson" rows="3" placeholder='{"player":"0x...","recipeId":1,"success":true,"nonce":1,"deadline":0}'></textarea>
+    <label for="voucherSig">Voucher signature (0x…)</label>
+    <input id="voucherSig" placeholder="0x..." autocomplete="off">
+    <button id="craftBtn">Craft with voucher</button>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log">Ready. Connect MetaMask to begin.</div>
+  </div>
+</main>
+<script>
+// Realm Legends web demo — single file, no build step.
+// Needs: MetaMask + a deployed GameItems address (out/deployment.json).
+const ITEMS = [
+  { id: 1, name: "Ember Sword", rarity: "Epic", type: "Weapon", price: "0.05 ETH", desc: "A blazing longsword. Deals bonus fire damage, grows with XP." },
+  { id: 2, name: "Healing Potion", rarity: "Common", type: "Consumable", price: "0.01 ETH", desc: "Restores 50 health." },
+  { id: 3, name: "Realm Crate", rarity: "Rare", type: "Bundle", price: "0.03 ETH", desc: "Unpacks to 2× Potion + 1× Dragon Scale." },
+  { id: 4, name: "Dragon Scale", rarity: "Legendary", type: "Crafting Material", price: "0.02 ETH", desc: "Crafting material for the Ember Sword." },
+  { id: 5, name: "Phoenix Feather", rarity: "Legendary", type: "Quest Item", price: "0.02 ETH", desc: "Quest item for the Ember Sword recipe." },
+];
+const ABI = [
+  "function balanceOf(address account, uint256 id) view returns (uint256)",
+  "function balanceOfBatch(address[] accounts, uint256[] ids) view returns (uint256[])",
+  "function uri(uint256 id) view returns (string)",
+  "function buyItem(uint256 tokenId, uint256 amount) payable",
+  "function unpackToken(uint256 tokenId)",
+  "function craftWithVoucher(tuple(address player, uint256 recipeId, bool success, uint256 nonce, uint256 deadline) voucher, bytes signature)",
+  "function listings(uint256 tokenId) view returns (uint256 price, bool active)",
+  "function name() view returns (string)",
+  "function symbol() view returns (string)",
+];
+let provider, signer, contract, account;
+
+const logEl = document.getElementById("log");
+function log(msg) { logEl.textContent += "\n" + msg; logEl.scrollTop = logEl.scrollHeight; }
+function savedAddress() { return localStorage.getItem("realmLegendsAddress") || ""; }
+document.getElementById("contractAddress").value = savedAddress();
+
+function renderItems(balances) {
+  document.getElementById("items").innerHTML = ITEMS.map((it, i) => `
+    <div class="item">
+      <h3>#${it.id} ${it.name}</h3>
+      <div class="rarity">${it.rarity} · ${it.type}</div>
+      <p>${it.desc}</p>
+      <p>Price: ${it.price}</p>
+      <p>Your balance: <span class="balance">${balances ? balances[i] : "—"}</span></p>
+      <button data-buy="${it.id}">Buy 1</button>
+    </div>`).join("");
+  document.querySelectorAll("[data-buy]").forEach((b) => {
+    b.onclick = () => buyItem(Number(b.dataset.buy));
+  });
+}
+renderItems(null);
+
+async function getContract() {
+  const addr = document.getElementById("contractAddress").value.trim();
+  if (!ethers.isAddress(addr)) { log("Enter a valid contract address first."); return null; }
+  localStorage.setItem("realmLegendsAddress", addr);
+  if (!window.ethereum) { log("MetaMask not found — install it and open this page in a browser with MetaMask."); return null; }
+  provider = new ethers.BrowserProvider(window.ethereum);
+  signer = await provider.getSigner();
+  account = await signer.getAddress();
+  document.getElementById("account").textContent = "Connected: " + account;
+  return new ethers.Contract(addr, ABI, signer);
+}
+
+document.getElementById("connectBtn").onclick = async () => {
+  try {
+    await window.ethereum.request({ method: "eth_requestAccounts" });
+    contract = await getContract();
+    if (contract) { log("Connected. Contract: " + await contract.getAddress() + " (" + await contract.name() + " / " + await contract.symbol() + ")"); await loadBalances(); }
+  } catch (e) { log("Connect failed: " + (e.message || e)); }
+};
+document.getElementById("loadBtn").onclick = async () => { contract = await getContract(); if (contract) await loadBalances(); };
+
+async function loadBalances() {
+  if (!contract || !account) return;
+  const ids = ITEMS.map((i) => i.id);
+  const bals = await contract.balanceOfBatch(ids.map(() => account), ids);
+  renderItems(bals.map((b) => b.toString()));
+  log("Balances loaded.");
+}
+
+async function buyItem(id) {
+  try {
+    contract = contract || await getContract();
+    if (!contract) return;
+    const [price, active] = await contract.listings(id);
+    if (!active) { log("Item #" + id + " is not listed for sale."); return; }
+    log("Buying 1× #" + id + " for " + ethers.formatEther(price) + " ETH…");
+    const tx = await contract.buyItem(id, 1, { value: price });
+    await tx.wait();
+    log("Bought! Tx: " + tx.hash);
+    await loadBalances();
+  } catch (e) { log("Buy failed: " + (e.reason || e.message || e)); }
+}
+
+document.getElementById("unpackBtn").onclick = async () => {
+  try {
+    contract = contract || await getContract();
+    if (!contract) return;
+    log("Unpacking 1 Realm Crate…");
+    const tx = await contract.unpackToken(3);
+    await tx.wait();
+    log("Unpacked! Tx: " + tx.hash);
+    await loadBalances();
+  } catch (e) { log("Unpack failed: " + (e.reason || e.message || e)); }
+};
+
+document.getElementById("craftBtn").onclick = async () => {
+  try {
+    contract = contract || await getContract();
+    if (!contract) return;
+    const voucher = JSON.parse(document.getElementById("voucherJson").value);
+    const sig = document.getElementById("voucherSig").value.trim();
+    if (!sig.startsWith("0x")) { log("Enter a voucher signature (0x…)."); return; }
+    log("Crafting with voucher (nonce " + voucher.nonce + ", success=" + voucher.success + ")…");
+    const tx = await contract.craftWithVoucher(voucher, sig);
+    const receipt = await tx.wait();
+    log("Craft resolved! Tx: " + tx.hash);
+    await loadBalances();
+  } catch (e) { log("Craft failed: " + (e.reason || e.message || e)); }
+};
+</script>
+</body>
+</html>
