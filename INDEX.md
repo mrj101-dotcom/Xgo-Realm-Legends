@@ -1,3 +1,5 @@
+© 2026 Joel Garland / Xgo — All rights reserved. Do not copy, redistribute or use commercially without permission.
+
 # Realm Legends — Index
 
 New separate project in `~/workspace/realm-legends/`. Original Xgo code.

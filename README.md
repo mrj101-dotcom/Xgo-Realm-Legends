@@ -1,3 +1,5 @@
+© 2026 Joel Garland / Xgo — All rights reserved. Do not copy, redistribute or use commercially without permission.
+
 # Realm Legends — Upgraded Sale-Ready Contract, Multitask Token & 3D Automation Guide
 
 A new, separate Xgo project. Original code and guides only — no plasma
@@ -160,3 +162,7 @@ the checklist to run before you list anything.
   testnet use a separate server key and call `setRngSigner()`.
 - No deployment, no real NFT sale, and no marketplace affiliation is
   included or implied.
+
+## Contribute
+
+Want to help add to this project? See [CONTRIBUTING.md](CONTRIBUTING.md). Contributions are welcome via pull request and are licensed to Joel Garland / Xgo — see CONTRIBUTING.md for details.
