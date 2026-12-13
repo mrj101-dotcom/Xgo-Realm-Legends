@@ -1,0 +1,4 @@
+# CODEOWNERS — Joel Garland (@mrj101-dotcom) owns and must approve every change.
+# No code is added to this project without Joel's permission.
+# Every pull request requests Joel's review and needs his approval to merge.
+* @mrj101-dotcom
